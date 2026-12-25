@@ -15,251 +15,247 @@ local Remote = RemotesFolder and RemotesFolder:WaitForChild("Send", 30)
 local http_request = (syn and syn.request) or (http and http.request) or http_request or request or (fluxus and fluxus.request)
 
 local AllowedCategories = {
-["melee"] = true, ["gun"] = true, ["throwable"] = true,
-["consumable"] = true, ["ammo"] = true, ["misc"] = true,
-["rod"] = true, ["farming"] = true, ["fish"] = true
+    ["melee"] = true, ["gun"] = true, ["throwable"] = true,
+    ["consumable"] = true, ["ammo"] = true, ["misc"] = true,
+    ["rod"] = true, ["farming"] = true, ["fish"] = true
 }
 
 local cachedInventory = nil
 local debounceSend = false
 
 local function scanGarbageForInventory()
-if not getgc then return nil end
-local bestInv, maxItems = nil, -1
-for _, v in ipairs(getgc(true)) do
-if type(v) == "table" and (rawget(v, "gun") or rawget(v, "bike") or rawget(v, "melee") or rawget(v, "misc")) then
-local itemCount = 0
-for catName, catData in pairs(v) do
-if type(catData) == "table" and AllowedCategories[catName] then
-for _, itemsArr in pairs(catData) do
-if type(itemsArr) == "table" then
-for _, item in pairs(itemsArr) do
-if type(item) == "table" and rawget(item, "guid") then
-itemCount = itemCount + 1
-end
-end
-end
-end
-end
-end
-if itemCount > maxItems then
-maxItems = itemCount
-bestInv = v
-end
-end
-end
-return bestInv
+    if not getgc then return nil end
+    local bestInv, maxItems = nil, -1
+    for _, v in ipairs(getgc(true)) do
+        if type(v) == "table" and (rawget(v, "gun") or rawget(v, "bike") or rawget(v, "melee") or rawget(v, "misc")) then
+            local itemCount = 0
+            for catName, catData in pairs(v) do
+                if type(catData) == "table" and AllowedCategories[catName] then
+                    for _, itemsArr in pairs(catData) do
+                        if type(itemsArr) == "table" then
+                            for _, item in pairs(itemsArr) do
+                                if type(item) == "table" and rawget(item, "guid") then
+                                    itemCount = itemCount + 1
+                                end
+                            end
+                        end
+                    end
+                end
+            end
+            if itemCount > maxItems then
+                maxItems = itemCount
+                bestInv = v
+            end
+        end
+    end
+    return bestInv
 end
 
 local function getActiveInventory()
-if type(cachedInventory) == "table" and next(cachedInventory) ~= nil then
-return cachedInventory
-end
+    if type(cachedInventory) == "table" and next(cachedInventory) ~= nil then
+        return cachedInventory
+    end
 
-local scanned = scanGarbageForInventory()
-if type(scanned) == "table" and next(scanned) ~= nil then
-    cachedInventory = scanned
-    return cachedInventory
-end
+    local scanned = scanGarbageForInventory()
+    if type(scanned) == "table" and next(scanned) ~= nil then
+        cachedInventory = scanned
+        return cachedInventory
+    end
 
-if getgenv and type(getgenv().cachedInventory) == "table" and next(getgenv().cachedInventory) ~= nil then
-    cachedInventory = getgenv().cachedInventory
-    return cachedInventory
-end
+    if getgenv and type(getgenv().cachedInventory) == "table" and next(getgenv().cachedInventory) ~= nil then
+        cachedInventory = getgenv().cachedInventory
+        return cachedInventory
+    end
 
-return {}
-
-
+    return {}
 end
 
 local function collectItemCounts(inv)
-local counts = {
-MP5 = 0,
-Remington = 0,
-AK47 = 0,
-M16 = 0,
-AUG = 0,
-RPG = 0,
-Anaconda = 0,
-AWP = 0,
-EnergyShot = 0,
-Rocket = 0
-}
+    local counts = {
+        MP5 = 0,
+        Remington = 0,
+        P90 = 0,
+        AK47 = 0,
+        M16 = 0,
+        AUG = 0,
+        RPG = 0,
+        Anaconda = 0,
+        AWP = 0,
+        EnergyShot = 0,
+        Rocket = 0
+    }
 
-if type(inv) ~= "table" then
+    if type(inv) ~= "table" then
+        return counts
+    end
+
+    for category, categoryItems in pairs(inv) do
+        if type(categoryItems) == "table" and AllowedCategories[category] then
+            for itemName, itemInstances in pairs(categoryItems) do
+                if type(itemInstances) == "table" then
+                    local qty = 0
+                    for _, itemData in pairs(itemInstances) do
+                        if type(itemData) == "table" and itemData.guid then
+                            qty = qty + (tonumber(itemData.amount) or 1)
+                        end
+                    end
+
+                    if qty > 0 then
+                        local nameLower = string.lower(tostring(itemName))
+                        if category ~= "ammo" then
+                            if nameLower == "mp5" then
+                                counts.MP5 = counts.MP5 + qty
+                            elseif nameLower == "remington" or string.find(nameLower, "remington") then
+                                counts.Remington = counts.Remington + qty
+                            elseif nameLower == "p90" or (string.find(nameLower, "p90") and not string.find(nameLower, "ammo")) then
+                                counts.P90 = counts.P90 + qty
+                            elseif nameLower == "ak47" or nameLower == "ak-47" then
+                                counts.AK47 = counts.AK47 + qty
+                            elseif nameLower == "m16" then
+                                counts.M16 = counts.M16 + qty
+                            elseif nameLower == "aug" then
+                                counts.AUG = counts.AUG + qty
+                            elseif nameLower == "rpg" or nameLower == "rpg-7" then
+                                counts.RPG = counts.RPG + qty
+                            elseif string.find(nameLower, "anaconda") then
+                                counts.Anaconda = counts.Anaconda + qty
+                            elseif nameLower == "awp" or string.find(nameLower, "awp") then
+                                counts.AWP = counts.AWP + qty
+                            elseif nameLower == "energy shot" or nameLower == "energyshot" then
+                                counts.EnergyShot = counts.EnergyShot + qty
+                            elseif nameLower == "rocket" or nameLower == "rockets" or string.find(nameLower, "rpg ammo") then
+                                counts.Rocket = counts.Rocket + qty
+                            end
+                        else
+                            if string.find(nameLower, "rocket") or string.find(nameLower, "rpg") then
+                                counts.Rocket = counts.Rocket + qty
+                            end
+                        end
+                    end
+                end
+            end
+        end
+    end
+
     return counts
 end
 
-for category, categoryItems in pairs(inv) do
-    if type(categoryItems) == "table" and AllowedCategories[category] then
-        for itemName, itemInstances in pairs(categoryItems) do
-            if type(itemInstances) == "table" then
-                local qty = 0
-                for _, itemData in pairs(itemInstances) do
-                    if type(itemData) == "table" and itemData.guid then
-                        qty = qty + (tonumber(itemData.amount) or 1)
-                    end
-                end
-
-                if qty > 0 then
-                    local nameLower = string.lower(tostring(itemName))
-                    if category ~= "ammo" then
-                        if nameLower == "mp5" then
-                            counts.MP5 = counts.MP5 + qty
-                        elseif nameLower == "remington" or string.find(nameLower, "remington") then
-                            counts.Remington = counts.Remington + qty
-                        elseif nameLower == "ak47" or nameLower == "ak-47" then
-                            counts.AK47 = counts.AK47 + qty
-                        elseif nameLower == "m16" then
-                            counts.M16 = counts.M16 + qty
-                        elseif nameLower == "aug" then
-                            counts.AUG = counts.AUG + qty
-                        elseif nameLower == "rpg" or nameLower == "rpg-7" then
-                            counts.RPG = counts.RPG + qty
-                        elseif string.find(nameLower, "anaconda") then
-                            counts.Anaconda = counts.Anaconda + qty
-                        elseif nameLower == "awp" or string.find(nameLower, "awp") then
-                            counts.AWP = counts.AWP + qty
-                        elseif nameLower == "energy shot" or nameLower == "energyshot" then
-                            counts.EnergyShot = counts.EnergyShot + qty
-                        elseif nameLower == "rocket" or nameLower == "rockets" or string.find(nameLower, "rpg ammo") then
-                            counts.Rocket = counts.Rocket + qty
-                        end
-                    else
-                        if string.find(nameLower, "rocket") or string.find(nameLower, "rpg") then
-                            counts.Rocket = counts.Rocket + qty
-                        end
-                    end
-                end
+local function getPlayerMoney()
+    local playerGui = LocalPlayer:FindFirstChild("PlayerGui")
+    if playerGui then
+        local topHud = playerGui:FindFirstChild("TopRightHud")
+        if topHud then
+            local ok, val = pcall(function()
+                local raw = tostring(topHud.Holder.Frame.MoneyTextLabel.Text):gsub("%D", "")
+                return tonumber(raw)
+            end)
+            if ok and val then
+                return val
             end
         end
     end
-end
-
-return counts
-
-
-end
-
-local function getPlayerMoney()
-local playerGui = LocalPlayer:FindFirstChild("PlayerGui")
-if playerGui then
-local topHud = playerGui:FindFirstChild("TopRightHud")
-if topHud then
-local ok, val = pcall(function()
-local raw = tostring(topHud.Holder.Frame.MoneyTextLabel.Text):gsub("%D", "")
-return tonumber(raw)
-end)
-if ok and val then
-return val
-end
-end
-end
-return 0
+    return 0
 end
 
 local function getPing()
-local d = 0
-pcall(function()
-d = math.floor(Stats.Network.ServerStatsItem["Data Ping"]:GetValue())
-end)
-return d
+    local d = 0
+    pcall(function()
+        d = math.floor(Stats.Network.ServerStatsItem["Data Ping"]:GetValue())
+    end)
+    return d
 end
 
 local function sendToSheet()
-if not http_request then
-warn("⚠️ [Log Admin] ตัวรันไม่รองรับฟังก์ชัน HTTP Request")
-return
-end
-
-local inv = getActiveInventory()
-local items = collectItemCounts(inv)
-
-local payload = {
-    DeviceName = (getgenv and getgenv().DeviceName) or "PC",
-    Username = LocalPlayer.Name,
-    Status = "Online",
-    Money = getPlayerMoney(),
-    Level = 0,
-    Swiper = 0,
-    Farming = 0,
-    FishingLevel = "-",
-    PlayerCount = #Players:GetPlayers(),
-    Ping = getPing(),
-    JobId = game.JobId,
-    MP5 = items.MP5,
-    Remington = items.Remington,
-    AK47 = items.AK47,
-    M16 = items.M16,
-    AUG = items.AUG,
-    RPG = items.RPG,
-    Anaconda = items.Anaconda,
-    AWP = items.AWP,
-    EnergyShot = items.EnergyShot,
-    Rocket = items.Rocket
-}
-
-print(string.format(
-    "📦 [Log Admin] ส่งข้อมูล -> MP5:%d | Rem:%d | AK47:%d | M16:%d | AUG:%d | RPG:%d | โม่แดง:%d | AWP:%d | น้ำยา:%d | กระสุนRPG:%d",
-    items.MP5, items.Remington, items.AK47, items.M16, items.AUG, items.RPG, items.Anaconda, items.AWP, items.EnergyShot, items.Rocket
-))
-
-local success, res = pcall(function()
-    return http_request({
-        Url = GOOGLE_LOG_URL,
-        Method = "POST",
-        Headers = {
-            ["Content-Type"] = "application/json"
-        },
-        Body = HttpService:JSONEncode(payload)
-    })
-end)
-
-if success and res then
-    print("✅ [Log Admin] ส่งข้อมูลเข้า Google Sheet สำเร็จ (HTTP " .. tostring(res.StatusCode) .. ")")
-    if res.Body then
-        pcall(function()
-            local cmdData = HttpService:JSONDecode(res.Body)
-            if cmdData and cmdData.command == "kick" then
-                LocalPlayer:Kick(cmdData.message or "Admin ordered kick")
-            end
-        end)
+    if not http_request then
+        warn("⚠️ [Log Admin] ตัวรันไม่รองรับฟังก์ชัน HTTP Request")
+        return
     end
-else
-    warn("❌ [Log Admin] ส่งข้อมูลล้มเหลว:", res)
-end
 
+    local inv = getActiveInventory()
+    local items = collectItemCounts(inv)
 
+    local payload = {
+        DeviceName = (getgenv and getgenv().DeviceName) or "PC",
+        Username = LocalPlayer.Name,
+        Status = "Online",
+        Money = getPlayerMoney(),
+        Level = 0,
+        Swiper = 0,
+        Farming = 0,
+        FishingLevel = "-",
+        PlayerCount = #Players:GetPlayers(),
+        Ping = getPing(),
+        JobId = game.JobId,
+        MP5 = items.MP5,
+        Remington = items.Remington,
+        P90 = items.P90,
+        AK47 = items.AK47,
+        M16 = items.M16,
+        AUG = items.AUG,
+        RPG = items.RPG,
+        Anaconda = items.Anaconda,
+        AWP = items.AWP,
+        EnergyShot = items.EnergyShot,
+        Rocket = items.Rocket
+    }
+
+    print(string.format(
+        "📦 [Log Admin] ส่งข้อมูล -> MP5:%d | Rem:%d | P90:%d | AK47:%d | M16:%d | AUG:%d | RPG:%d | โม่แดง:%d | AWP:%d | น้ำยา:%d | กระสุนRPG:%d",
+        items.MP5, items.Remington, items.P90, items.AK47, items.M16, items.AUG, items.RPG, items.Anaconda, items.AWP, items.EnergyShot, items.Rocket
+    ))
+
+    local success, res = pcall(function()
+        return http_request({
+            Url = GOOGLE_LOG_URL,
+            Method = "POST",
+            Headers = {
+                ["Content-Type"] = "application/json"
+            },
+            Body = HttpService:JSONEncode(payload)
+        })
+    end)
+
+    if success and res then
+        print("✅ [Log Admin] ส่งข้อมูลเข้า Google Sheet สำเร็จ (HTTP " .. tostring(res.StatusCode) .. ")")
+        if res.Body then
+            pcall(function()
+                local cmdData = HttpService:JSONDecode(res.Body)
+                if cmdData and cmdData.command == "kick" then
+                    LocalPlayer:Kick(cmdData.message or "Admin ordered kick")
+                end
+            end)
+        end
+    else
+        warn("❌ [Log Admin] ส่งข้อมูลล้มเหลว:", res)
+    end
 end
 
 if Remote then
-Remote.OnClientEvent:Connect(function(action, dataType, data)
-if (action == "data" or action == "save") and dataType == "items" and type(data) == "table" then
-cachedInventory = data
-if getgenv then
-getgenv().cachedInventory = data
-end
+    Remote.OnClientEvent:Connect(function(action, dataType, data)
+        if (action == "data" or action == "save") and dataType == "items" and type(data) == "table" then
+            cachedInventory = data
+            if getgenv then
+                getgenv().cachedInventory = data
+            end
 
-        if not debounceSend then
-            debounceSend = true
-            task.delay(3, function()
-                debounceSend = false
-                sendToSheet()
-            end)
+            if not debounceSend then
+                debounceSend = true
+                task.delay(3, function()
+                    debounceSend = false
+                    sendToSheet()
+                end)
+            end
         end
-    end
-end)
-
-
+    end)
 end
 
 task.spawn(function()
-LocalPlayer:WaitForChild("PlayerGui", 30)
-task.wait(5)
-while true do
-sendToSheet()
-task.wait(60)
-end
+    LocalPlayer:WaitForChild("PlayerGui", 30)
+    task.wait(5)
+    while true do
+        sendToSheet()
+        task.wait(60)
+    end
 end)
 
-print("🟢 [Log Admin] พร้อมทำงาน (รองรับเช็กปืน AUG และ AWP แล้ว)")
+print("🟢 [Log Admin] พร้อมทำงาน (รองรับเช็กปืน P90, AUG และ AWP แล้ว)")
